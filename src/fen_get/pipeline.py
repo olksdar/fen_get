@@ -5,10 +5,11 @@ from pathlib import Path
 
 import cv2
 
-from .board import detect_and_warp_board, detect_board_boundary, split_squares
+from .board import detect_and_warp_board, split_squares
 from .fen import encode_board_to_fen
+from .logging_utils import log_tag
 from .models import FenResult
-from .orientation import infer_orientation, orient_squares
+from .orientation import infer_orientation, orient_squares, Orientation
 from .pieces import classify_squares
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ def _dump_input_image(image_bgr, output_dir: Path) -> None:
     cv2.imwrite(str(output_dir / "input_clipboard.png"), image_bgr)
 
 
-def _dump_input_with_grid(image_bgr, corners, x_lines, y_lines, output_dir: Path) -> None:
+def _dump_input_with_grid(image_bgr, corners, x_lines, y_lines, probe_box, output_dir: Path) -> None:
     annotated = image_bgr.copy()
     h, w = annotated.shape[:2]
     if x_lines and y_lines:
@@ -47,35 +48,42 @@ def _dump_input_with_grid(image_bgr, corners, x_lines, y_lines, output_dir: Path
         for point in corners:
             x, y = int(point[0]), int(point[1])
             cv2.circle(annotated, (x, y), 3, (0, 0, 255), -1)
+    if probe_box is not None:
+        x1, y1, x2, y2 = probe_box
+        x1 = max(0, min(w - 1, x1))
+        x2 = max(x1 + 1, min(w, x2))
+        y1 = max(0, min(h - 1, y1))
+        y2 = max(y1 + 1, min(h, y2))
+        cv2.rectangle(annotated, (x1, y1), (x2 - 1, y2 - 1), (0, 255, 0), 2)
+    else:
+        logger.warning("%s missing; green rectangle not drawn", log_tag("probe_draw"))
     cv2.imwrite(str(output_dir / "input_clipboard_corners.png"), annotated)
 
 
 def image_to_fen(image_bgr, output_dir: str = "out") -> FenResult:
-    logger.info("Starting image_to_fen pipeline")
+    logger.info("%s image_to_fen", log_tag("pipeline_start"))
     output_path = Path(output_dir)
     _dump_input_image(image_bgr, output_path)
-    boundary = detect_board_boundary(image_bgr)
-    logger.info(
-        "Detected board boundary x=%d y=%d w=%d h=%d confidence=%.2f",
-        boundary.x,
-        boundary.y,
-        boundary.width,
-        boundary.height,
-        boundary.confidence,
-    )
     detection = detect_and_warp_board(image_bgr)
-    _dump_input_with_grid(image_bgr, detection.corners, detection.x_lines, detection.y_lines, output_path)
     orientation_decision = infer_orientation(
         image_bgr,
         x_lines=detection.x_lines,
         y_lines=detection.y_lines,
+    )
+    _dump_input_with_grid(
+        image_bgr,
+        detection.corners,
+        detection.x_lines,
+        detection.y_lines,
+        orientation_decision.probe_box,
+        output_path,
     )
 
     squares = split_squares(detection.warped_board)
     oriented = orient_squares(squares, orientation_decision.orientation)
     _dump_squares(oriented, output_path)
     piece_classification = classify_squares(oriented)
-    fen = encode_board_to_fen(piece_classification.board_symbols, side_to_move="w")
+    fen = encode_board_to_fen(piece_classification.board_symbols, side_to_move= "b" if orientation_decision.orientation == Orientation.BLACK_BOTTOM else "w")
     uncertain_squares = [
         _index_to_square(i)
         for i, confidence in enumerate(piece_classification.square_confidences)

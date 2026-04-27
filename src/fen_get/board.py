@@ -4,9 +4,9 @@ import logging
 
 import cv2
 import numpy as np
-import pytesseract
 
-from .models import BoardBoundary, BoardDetection
+from .logging_utils import log_tag
+from .models import BoardDetection
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,8 @@ def _fit_axis_grid(
     if best_grid is None:
         return None, 0.0
     logger.info(
-        "Grid fit axis=%s center=%d step=%d score=%.3f lines=%s",
+        "%s axis=%s center=%d step=%d score=%.3f lines=%s",
+        log_tag("mesh_fit"),
         name,
         best_grid[4],
         best_grid[5] - best_grid[4],
@@ -215,7 +216,8 @@ def detect_and_warp_board(image_bgr: np.ndarray, size: int = 800) -> BoardDetect
     matrix = cv2.getPerspectiveTransform(ordered, dst)
     warped = cv2.warpPerspective(image_bgr, matrix, (size, size))
     logger.info(
-        "Board detection method=%s confidence=%.3f corners=%s",
+        "%s method=%s confidence=%.3f corners=%s",
+        log_tag("board_detect"),
         "mesh" if best_x_lines is not None and best_y_lines is not None else "contour/fallback",
         best_score,
         ordered.tolist(),
@@ -241,73 +243,3 @@ def split_squares(warped_board: np.ndarray) -> list[np.ndarray]:
             x2 = (file + 1) * step
             squares.append(warped_board[y1:y2, x1:x2].copy())
     return squares
-
-
-def _ocr_left_edge_seed(gray: np.ndarray) -> int | None:
-    height, width = gray.shape
-    try:
-        data = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT, config="--psm 11")
-    except Exception:
-        return None
-
-    rightmost_rank_label = -1
-    for i, text in enumerate(data["text"]):
-        token = (text or "").strip()
-        if token not in {"1", "2", "3", "4", "5", "6", "7", "8"}:
-            continue
-        x = int(data["left"][i])
-        w = int(data["width"][i])
-        if x > int(width * 0.45):
-            continue
-        rightmost_rank_label = max(rightmost_rank_label, x + w)
-
-    if rightmost_rank_label < 0:
-        return None
-    return min(width - 1, rightmost_rank_label + max(4, width // 200))
-
-
-def _strongest_line_index(values: np.ndarray, start: int, stop: int) -> int:
-    start = max(0, start)
-    stop = min(len(values), stop)
-    if stop <= start:
-        return 0
-    idx = int(np.argmax(values[start:stop]))
-    return start + idx
-
-
-def detect_board_boundary(image_bgr: np.ndarray) -> BoardBoundary:
-    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-    blur = cv2.GaussianBlur(gray, (5, 5), 0)
-    grad_x = cv2.Sobel(blur, cv2.CV_32F, 1, 0, ksize=3)
-    grad_y = cv2.Sobel(blur, cv2.CV_32F, 0, 1, ksize=3)
-    col_strength = np.mean(np.abs(grad_x), axis=0)
-
-    height, width = gray.shape
-    left_seed = _ocr_left_edge_seed(gray)
-
-    left = _strongest_line_index(col_strength, 0, int(width))
-    logger.info("Boundary detection left=%d (seed=%s, width=%d)", left, left_seed, width)
-    if left_seed is not None:
-        span = max(20, width // 12)
-        left = _strongest_line_index(col_strength, left_seed - span, left_seed + span)
-    right = _strongest_line_index(col_strength, left + max(20, width // 4), width)
-
-    band = np.abs(grad_y[:, max(0, left) : min(width, right + 1)])
-    row_strength = np.mean(band, axis=1) if band.size else np.mean(np.abs(grad_y), axis=1)
-
-    top = _strongest_line_index(row_strength, 0, int(height * 0.6))
-    bottom = _strongest_line_index(row_strength, top + max(20, height // 4), int(height))
-
-    x = int(max(0, left))
-    y = int(max(0, top))
-    w = int(max(1, min(width, right - x)))
-    h = int(max(1, min(height, bottom - y)))
-
-    c_left = float(col_strength[min(width - 1, x)]) if width > 0 else 0.0
-    c_right = float(col_strength[min(width - 1, x + w - 1)]) if width > 0 else 0.0
-    c_top = float(row_strength[min(height - 1, y)]) if height > 0 else 0.0
-    c_bottom = float(row_strength[min(height - 1, y + h - 1)]) if height > 0 else 0.0
-    max_c = float(max(np.max(col_strength), np.max(row_strength), 1.0))
-    confidence = min(1.0, max(0.0, (c_left + c_right + c_top + c_bottom) / (4.0 * max_c)))
-
-    return BoardBoundary(x=x, y=y, width=w, height=h, confidence=confidence)

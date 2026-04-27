@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+import cv2
 import typer
 from rich.console import Console
 
@@ -12,24 +14,45 @@ app = typer.Typer(help="Read chessboard image from clipboard and copy FEN to cli
 console = Console()
 
 
-def _configure_logging() -> None:
+def _configure_logging(log_level: str = "INFO") -> None:
+    level = getattr(logging, log_level.upper(), logging.INFO)
     logging.basicConfig(
-        level=logging.INFO,
+        level=level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
 
 @app.command("from-clipboard")
-def from_clipboard(output_dir: str = typer.Option("out", help="Folder to dump 64 board squares for verification.")) -> None:
-    """Parse clipboard image and write FEN back to clipboard."""
-    _configure_logging()
+def from_clipboard(
+    output_dir: str = typer.Option("out", help="Folder to dump 64 board squares for verification."),
+    input_image: str | None = typer.Option(
+        None,
+        "--input-image",
+        help="Optional path to image file; bypasses clipboard image input.",
+    ),
+    log_level: str = typer.Option(
+        "INFO",
+        "--log-level",
+        help="Logging level: DEBUG, INFO, WARNING, ERROR.",
+    ),
+) -> None:
+    """Parse image (clipboard by default) and write FEN back to clipboard."""
+    _configure_logging(log_level=log_level)
     logging.getLogger(__name__).info("Starting clipboard-to-FEN command")
 
-    try:
-        image = read_clipboard_image()
-    except ClipboardError as exc:
-        console.print(f"[red]Clipboard error:[/red] {exc}")
-        raise typer.Exit(code=2) from exc
+    if input_image:
+        path = Path(input_image).expanduser().resolve()
+        image = cv2.imread(str(path))
+        if image is None:
+            console.print(f"[red]Input image error:[/red] could not read file: {path}")
+            raise typer.Exit(code=2)
+        logging.getLogger(__name__).info("Using image file input: %s", path)
+    else:
+        try:
+            image = read_clipboard_image()
+        except ClipboardError as exc:
+            console.print(f"[red]Clipboard error:[/red] {exc}")
+            raise typer.Exit(code=2) from exc
 
     result = image_to_fen(image, output_dir=output_dir)
     try:

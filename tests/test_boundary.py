@@ -1,21 +1,7 @@
 import cv2
 import numpy as np
 
-from fen_get.board import detect_and_warp_board, detect_board_boundary
-
-
-def test_detect_board_boundary_on_high_contrast_rectangle():
-    image = np.zeros((600, 800, 3), dtype=np.uint8)
-    # Simulate a high-contrast board border.
-    cv2.rectangle(image, (150, 100), (650, 500), (255, 255, 255), thickness=6)
-
-    boundary = detect_board_boundary(image)
-
-    assert abs(boundary.x - 150) < 25
-    assert abs(boundary.y - 100) < 25
-    assert abs((boundary.x + boundary.width) - 650) < 25
-    assert abs((boundary.y + boundary.height) - 500) < 25
-    assert 0.0 <= boundary.confidence <= 1.0
+from fen_get.board import detect_and_warp_board
 
 
 def test_detect_and_warp_board_prefers_grid_lines():

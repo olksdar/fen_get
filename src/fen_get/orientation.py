@@ -6,71 +6,37 @@ import cv2
 import numpy as np
 import pytesseract
 
+from .logging_utils import log_tag
 from .models import OcrHint, Orientation, OrientationDecision
 
 logger = logging.getLogger(__name__)
 
 
-def _ocr_hints(image_bgr: np.ndarray) -> list[OcrHint]:
-    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-    out = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT, config="--psm 11")
-    hints: list[OcrHint] = []
-    for i, txt in enumerate(out["text"]):
-        text = (txt or "").strip().lower()
-        if not text:
-            continue
-        conf = float(out["conf"][i]) if out["conf"][i] not in ("", "-1") else 0.0
-        x = float(out["left"][i] + out["width"][i] / 2)
-        y = float(out["top"][i] + out["height"][i] / 2)
-        hints.append(OcrHint(text=text, x=x, y=y, confidence=max(0.0, conf / 100.0)))
-    return hints
+def _find_labels(image_bgr: np.ndarray, targets, probe_box: tuple[int, int, int, int]) -> list[OcrHint]:
+    x1, y1, x2, y2 = probe_box
+    h, w = image_bgr.shape[:2]
+    x1 = max(0, min(w - 1, x1))
+    x2 = max(x1 + 1, min(w, x2))
+    y1 = max(0, min(h - 1, y1))
+    y2 = max(y1 + 1, min(h, y2))
 
+    logger.debug("%s runningin box=(%d,%d,%d,%d)", log_tag("ocr"), x1, y1, x2, y2)
+    portion = image_bgr[y1:y2, x1:x2]
+    data = pytesseract.image_to_data(portion, 
+                                    output_type=pytesseract.Output.DICT, 
+                                    config="--psm 6 --oem 3")
 
-def _infer_from_mesh_label(
-    hints: list[OcrHint],
-    x_lines: list[int] | None,
-    y_lines: list[int] | None,
-) -> OrientationDecision | None:
-    if not x_lines or not y_lines or len(x_lines) != 9 or len(y_lines) != 9:
-        return None
+    results = []
+    n_boxes = len(data['level'])
+    for i in range(n_boxes):
+        text = data['text'][i].strip().lower()
+        conf = data['conf'][i]
 
-    # 4th diagonal square from center corner toward lower-left is [x0..x1, y7..y8].
-    x_left = float(x_lines[0])
-    y_top = float(y_lines[7])
-    y_bottom = float(y_lines[8])
-    y_center = 0.5 * (y_top + y_bottom)
-    band_half_height = max(8.0, (y_bottom - y_top) * 0.7)
-    left_margin = max(12.0, abs(x_lines[1] - x_lines[0]) * 1.2)
+        if text in targets and conf >= 50:
+            x, y, w, h = data['left'][i], data['top'][i], data['width'][i], data['height'][i]
+            results.append(OcrHint(text, x, y, w, h, conf))
 
-    rank_hints = [h for h in hints if h.text in {"1", "8"}]
-    candidates = [
-        h
-        for h in rank_hints
-        if (x_left - left_margin) <= h.x <= x_left and abs(h.y - y_center) <= band_half_height
-    ]
-    if not candidates:
-        return None
-
-    best = max(candidates, key=lambda h: h.confidence)
-    logger.info(
-        "Mesh orientation probe label=%s conf=%.2f at (%.1f, %.1f)",
-        best.text,
-        best.confidence,
-        best.x,
-        best.y,
-    )
-    if best.text == "1":
-        return OrientationDecision(
-            orientation=Orientation.WHITE_BOTTOM,
-            confidence=min(0.98, 0.55 + best.confidence * 0.4),
-            reason="Mesh rule: left label near target diagonal square is 1 -> a1",
-        )
-
-    return OrientationDecision(
-        orientation=Orientation.BLACK_BOTTOM,
-        confidence=min(0.98, 0.55 + best.confidence * 0.4),
-        reason="Mesh rule: left label near target diagonal square is 8 -> h8",
-    )
+    return results
 
 
 def infer_orientation(
@@ -78,53 +44,62 @@ def infer_orientation(
     x_lines: list[int] | None = None,
     y_lines: list[int] | None = None,
 ) -> OrientationDecision:
-    try:
-        hints = _ocr_hints(image_bgr)
-    except Exception:
-        return OrientationDecision(
+
+    logger.debug("%s inferring orientation", log_tag("orient"))
+    default_orientation_decision = OrientationDecision(
             orientation=Orientation.WHITE_BOTTOM,
             confidence=0.2,
-            reason="OCR unavailable; defaulting to white_bottom",
-        )
+            reason="Defaulting to white_bottom",
+            )
 
-    mesh_decision = _infer_from_mesh_label(hints, x_lines, y_lines)
-    if mesh_decision is not None:
-        return mesh_decision
+    if not x_lines or not y_lines or len(x_lines) != 9 or len(y_lines) != 9:
+        logger.warning("%s mesh lines unavailable; cannot build probe region", log_tag("orient_mesh_skip"))
+        return default_orientation_decision
+    probe_box = (0, 0, int(max(1.0, float(x_lines[0]))), int(image_bgr.shape[0]))
 
-    files = set("abcdefgh")
-    ranks = set("12345678")
-    h, _ = image_bgr.shape[:2]
-    top_score = 0.0
-    bottom_score = 0.0
-    for hint in hints:
-        if hint.text in files or hint.text in ranks:
-            if hint.y < h / 2:
-                top_score += hint.confidence
-            else:
-                bottom_score += hint.confidence
+    try:
+        labels = _find_labels(image_bgr,targets=['1', '8'], probe_box=probe_box)
+    except Exception as exc:
+        logger.warning("%s defaulting white_bottom: %s", log_tag("orient_ocr_fail"), exc)
+        return default_orientation_decision
 
-    if top_score == 0.0 and bottom_score == 0.0:
-        return OrientationDecision(
-            orientation=Orientation.WHITE_BOTTOM,
-            confidence=0.25,
-            reason="No coordinate labels recognized; defaulting to white_bottom",
-        )
+    if not labels or len(labels) != 2:
+        logger.warning("%s defaulting white_bottom: no labels", log_tag("orient_ocr_fail"))
+        return default_orientation_decision
 
-    # If labels are stronger near bottom edge, board is likely shown from white side.
-    if bottom_score >= top_score:
-        confidence = min(0.95, 0.5 + (bottom_score - top_score) * 0.5)
-        return OrientationDecision(
-            orientation=Orientation.WHITE_BOTTOM,
-            confidence=confidence,
-            reason="Detected coordinate labels near bottom edge",
-        )
+    # if the label with text 1 position y less then other label position, then orientation is 
+    # black otherwise orientation is white,
+    # confidence is average of the two label confidences
+    # probe box position is the position of the fist label from the bottom
+    probe_box_1 = labels[0].x, labels[0].y, labels[0].w, labels[0].h
+    probe_box_2 = labels[1].x, labels[1].y, labels[1].w, labels[1].h
+    probe_box = probe_box_1
 
-    confidence = min(0.95, 0.5 + (top_score - bottom_score) * 0.5)
+    logger.debug("%s labels 0 is %s y is %d", log_tag("orient"), labels[0].text, labels[0].y)
+    logger.debug("%s labels 1 is %s y is %d", log_tag("orient"), labels[1].text, labels[1].y)
+    if labels[0].text == '1':
+        if labels[0].y > labels[1].y:
+            orientation = Orientation.WHITE_BOTTOM
+        else:
+            orientation = Orientation.BLACK_BOTTOM
+            probe_box = probe_box_2
+    elif labels[0].text == '8':
+        if labels[0].y > labels[1].y:
+            orientation = Orientation.BLACK_BOTTOM
+        else:
+            orientation = Orientation.WHITE_BOTTOM
+            probe_box = probe_box_2
+    else:
+        logger.warning("%s defaulting white_bottom: no labels", log_tag("orient_ocr_fail"))
+    logger.debug("%s orientation is %s", log_tag("orient"), orientation)
+
     return OrientationDecision(
-        orientation=Orientation.BLACK_BOTTOM,
-        confidence=confidence,
-        reason="Detected coordinate labels near top edge",
+        orientation=orientation,
+        confidence=(labels[0].confidence + labels[1].confidence) / 2,
+        reason="OCR success",
+        probe_box=probe_box,
     )
+    
 
 
 def orient_squares(squares: list[np.ndarray], orientation: Orientation) -> list[np.ndarray]:

@@ -20,19 +20,12 @@ class BoardDetection:
 
 
 @dataclass
-class BoardBoundary:
-    x: int
-    y: int
-    width: int
-    height: int
-    confidence: float
-
-
-@dataclass
 class OcrHint:
     text: str
     x: float
     y: float
+    w: float
+    h: float
     confidence: float
 
 
@@ -41,6 +34,7 @@ class OrientationDecision:
     orientation: Orientation
     confidence: float
     reason: str
+    probe_box: tuple[int, int, int, int] | None = None
 
 
 @dataclass
