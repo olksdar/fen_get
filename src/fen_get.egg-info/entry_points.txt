@@ -1,0 +1,2 @@
+[console_scripts]
+fen-get = fen_get.cli:app

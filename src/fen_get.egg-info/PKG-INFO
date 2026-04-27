@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: fen-get
+Version: 0.1.0
+Summary: Read chessboard image from macOS clipboard and copy FEN back
+Author: fen-get
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=1.26
+Requires-Dist: opencv-python>=4.9
+Requires-Dist: Pillow>=10.3
+Requires-Dist: pyobjc-framework-Cocoa>=10.1
+Requires-Dist: pytesseract>=0.3.10
+Requires-Dist: typer>=0.12
+Requires-Dist: rich>=13.7
+Provides-Extra: dev
+Requires-Dist: pytest>=8.2; extra == "dev"
