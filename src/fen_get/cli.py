@@ -35,6 +35,16 @@ def from_clipboard(
         "--log-level",
         help="Logging level: DEBUG, INFO, WARNING, ERROR.",
     ),
+    save_initial_maps: bool = typer.Option(
+        False,
+        "--save-initial-maps",
+        help="Save initial-position piece crops and light maps for template building.",
+    ),
+    data_dir: str = typer.Option(
+        "data",
+        "--data-dir",
+        help="Folder where piece dataset/light maps are written.",
+    ),
 ) -> None:
     """Parse image (clipboard by default) and write FEN back to clipboard."""
     _configure_logging(log_level=log_level)
@@ -54,7 +64,12 @@ def from_clipboard(
             console.print(f"[red]Clipboard error:[/red] {exc}")
             raise typer.Exit(code=2) from exc
 
-    result = image_to_fen(image, output_dir=output_dir)
+    result = image_to_fen(
+        image,
+        output_dir=output_dir,
+        save_initial_maps=save_initial_maps,
+        data_dir=data_dir,
+    )
     try:
         write_clipboard_text(result.fen)
     except ClipboardError as exc:
@@ -74,6 +89,8 @@ def from_clipboard(
         squares = ", ".join(result.uncertain_squares)
         console.print(f"[yellow]Uncertain squares:[/yellow] {squares}")
     console.print(f"[blue]Saved board regions to:[/blue] {output_dir}")
+    if save_initial_maps:
+        console.print(f"[blue]Saved initial piece dataset to:[/blue] {data_dir}")
 
 
 if __name__ == "__main__":

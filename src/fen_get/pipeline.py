@@ -10,7 +10,7 @@ from .fen import encode_board_to_fen
 from .logging_utils import log_tag
 from .models import FenResult
 from .orientation import infer_orientation, orient_squares, Orientation
-from .pieces import classify_squares
+from .pieces import classify_squares, save_initial_piece_dataset
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,12 @@ def _dump_input_with_grid(image_bgr, corners, x_lines, y_lines, probe_box, outpu
     cv2.imwrite(str(output_dir / "input_clipboard_corners.png"), annotated)
 
 
-def image_to_fen(image_bgr, output_dir: str = "out") -> FenResult:
+def image_to_fen(
+    image_bgr,
+    output_dir: str = "out",
+    save_initial_maps: bool = False,
+    data_dir: str = "data",
+) -> FenResult:
     logger.info("%s image_to_fen", log_tag("pipeline_start"))
     output_path = Path(output_dir)
     _dump_input_image(image_bgr, output_path)
@@ -82,7 +87,10 @@ def image_to_fen(image_bgr, output_dir: str = "out") -> FenResult:
     squares = split_squares(detection.warped_board)
     oriented = orient_squares(squares, orientation_decision.orientation)
     _dump_squares(oriented, output_path)
-    piece_classification = classify_squares(oriented)
+    if save_initial_maps:
+        saved = save_initial_piece_dataset(oriented, data_dir=data_dir)
+        logger.info("%s saved initial piece dataset in %s counts=%s", log_tag("data_export"), data_dir, saved)
+    piece_classification = classify_squares(oriented, data_dir=data_dir)
     fen = encode_board_to_fen(piece_classification.board_symbols, side_to_move= "b" if orientation_decision.orientation == Orientation.BLACK_BOTTOM else "w")
     uncertain_squares = [
         _index_to_square(i)

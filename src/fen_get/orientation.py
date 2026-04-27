@@ -95,7 +95,7 @@ def infer_orientation(
 
     return OrientationDecision(
         orientation=orientation,
-        confidence=(labels[0].confidence + labels[1].confidence) / 2,
+        confidence=0.01*(labels[0].confidence + labels[1].confidence) / 2,
         reason="OCR success",
         probe_box=probe_box,
     )
