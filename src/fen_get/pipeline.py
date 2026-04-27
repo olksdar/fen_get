@@ -65,6 +65,8 @@ def image_to_fen(
     output_dir: str = "out",
     save_initial_maps: bool = False,
     data_dir: str = "data",
+    shape_color_n: int = 16,
+    shape_brightness_threshold: float = 128.0,
 ) -> FenResult:
     logger.info("%s image_to_fen", log_tag("pipeline_start"))
     output_path = Path(output_dir)
@@ -90,7 +92,12 @@ def image_to_fen(
     if save_initial_maps:
         saved = save_initial_piece_dataset(oriented, data_dir=data_dir)
         logger.info("%s saved initial piece dataset in %s counts=%s", log_tag("data_export"), data_dir, saved)
-    piece_classification = classify_squares(oriented, data_dir=data_dir)
+    piece_classification = classify_squares(
+        oriented,
+        data_dir=data_dir,
+        shape_color_n=shape_color_n,
+        shape_brightness_threshold=shape_brightness_threshold,
+    )
     fen = encode_board_to_fen(piece_classification.board_symbols, side_to_move= "b" if orientation_decision.orientation == Orientation.BLACK_BOTTOM else "w")
     uncertain_squares = [
         _index_to_square(i)

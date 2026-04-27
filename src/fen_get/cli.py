@@ -45,6 +45,16 @@ def from_clipboard(
         "--data-dir",
         help="Folder where piece dataset/light maps are written.",
     ),
+    shape_color_n: int = typer.Option(
+        16,
+        "--shape-color-n",
+        help="Interior sample count for brightness-based piece color (after shape match).",
+    ),
+    shape_brightness_threshold: float = typer.Option(
+        128.0,
+        "--shape-brightness-threshold",
+        help="Mean sample brightness below this => black piece; else white (0-255).",
+    ),
 ) -> None:
     """Parse image (clipboard by default) and write FEN back to clipboard."""
     _configure_logging(log_level=log_level)
@@ -69,6 +79,8 @@ def from_clipboard(
         output_dir=output_dir,
         save_initial_maps=save_initial_maps,
         data_dir=data_dir,
+        shape_color_n=shape_color_n,
+        shape_brightness_threshold=shape_brightness_threshold,
     )
     try:
         write_clipboard_text(result.fen)
