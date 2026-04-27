@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 .DS_Store
 
 # Python bytecode
@@ -36,3 +37,6 @@ dist/
 out/
 input/
 data/
+=======
+out/
+>>>>>>> 958f211 (Improve board mesh detection and debug logging)

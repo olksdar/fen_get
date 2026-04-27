@@ -12,6 +12,7 @@ PIECES = ["P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k"]
 class PieceClassification:
     board_symbols: list[str]
     confidence: float
+    square_confidences: list[float]
 
 
 def _square_occupancy(square_bgr: np.ndarray) -> tuple[bool, float]:
@@ -61,4 +62,5 @@ def classify_squares(squares: list[np.ndarray]) -> PieceClassification:
     return PieceClassification(
         board_symbols=symbols,
         confidence=float(sum(confs) / len(confs)) if confs else 0.0,
+        square_confidences=confs,
     )
