@@ -65,7 +65,11 @@ def image_to_fen(image_bgr, output_dir: str = "out") -> FenResult:
     )
     detection = detect_and_warp_board(image_bgr)
     _dump_input_with_grid(image_bgr, detection.corners, detection.x_lines, detection.y_lines, output_path)
-    orientation_decision = infer_orientation(image_bgr)
+    orientation_decision = infer_orientation(
+        image_bgr,
+        x_lines=detection.x_lines,
+        y_lines=detection.y_lines,
+    )
 
     squares = split_squares(detection.warped_board)
     oriented = orient_squares(squares, orientation_decision.orientation)
