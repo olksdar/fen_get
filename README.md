@@ -1,13 +1,16 @@
 # fen-get
 
-Local macOS CLI utility that reads a chessboard image from clipboard and writes FEN back to clipboard.
+Local macOS CLI that reads a chessboard image from the clipboard (or a file), detects the board, infers orientation, classifies pieces, and copies **FEN** back to the clipboard.
 
 ## Requirements
 
 - macOS
 - Python 3.11+
-- Tesseract binary installed locally for OCR:
-  - `brew install tesseract`
+- Tesseract (for rank/file labels on the board image):
+
+  ```bash
+  brew install tesseract
+  ```
 
 ## Install
 
@@ -25,42 +28,85 @@ python -m pip install -e .
 pipx install .
 ```
 
-## Usage
-
-1. Copy a chessboard image to your clipboard.
-2. Run:
+### Tests (optional)
 
 ```bash
-fen-get from-clipboard
+pip install -e ".[dev]"
+pytest
 ```
 
-3. Paste clipboard text where needed; it now contains the generated FEN string.
+## Usage
 
-The command prints confidence values for board detection, orientation, and piece parsing.
+1. Copy a chessboard image to the clipboard (or use `--input-image`).
+2. Run:
 
-## Shortcut Integration (Automator / Shortcuts)
+   ```bash
+   fen-get from-clipboard
+   ```
+
+3. Paste wherever you need the FEN string.
+
+The command prints **confidence** for board detection, orientation, and piece parsing, and writes debug assets under `out/` by default (see options below).
+
+### CLI options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--output-dir` | `out` | Directory for warped board, per-square PNGs, and annotated input. |
+| `--input-image` | _(clipboard)_ | Read from a file path instead of the clipboard. |
+| `--log-level` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Use **DEBUG** for per-square piece-color logs (`PIECE_COLOR`). |
+| `--save-initial-maps` | off | Export starter crops and averaged lightmaps from the **current** board into `--data-dir` (for building templates). |
+| `--data-dir` | `data` | Where `lightmaps/` and optional `samples/` live (`data/` is gitignored). |
+| `--shape-color-n` | `16` | Number of interior samples for **color** after the piece **shape** is chosen (queens use a higher minimum internally). |
+| `--shape-brightness-threshold` | `128.0` | **Median** interior grayscale below this ⇒ black piece (lowercase FEN); else white. |
+
+Example with a file and verbose logs:
+
+```bash
+fen-get from-clipboard --input-image ./board.png --log-level DEBUG
+```
+
+## How it works (short)
+
+1. **Board** — Detect mesh lines, warp to a square board, split into 64 cells (`a8` … `h1` order internally).
+2. **Orientation** — Tesseract on edge labels; on failure, falls back to a default with a warning.
+3. **Occupancy** — Center-patch texture decides empty vs piece.
+4. **Piece type** — If `data/lightmaps/<P>_lightmap.png` files exist, each square’s **normalized difference-from-border** map is compared to templates (blend of mask IoU and intensity). On **equal score**, priority is **P, N, B, R, K, Q** then lowercase equivalents (**king before queen; queen last** in each color group).
+5. **Piece color** — After type is known, samples are taken in a **deep-interior** mask (distance from silhouette edge) so thin crowns do not dominate; **median** brightness vs the threshold sets uppercase vs lowercase FEN.
+
+Output FEN uses side-to-move from detected bottom color; castling/ep/halfmove fields are placeholders (`w - - 0 1` style) unless extended later.
+
+## Building piece lightmaps
+
+Once you have a clean initial position on the board:
+
+```bash
+fen-get from-clipboard --save-initial-maps --data-dir data
+```
+
+That writes averaged `*_lightmap.png` under `data/lightmaps/` (and sample crops under `data/samples/`). Re-run on **your** board style for better matches.
+
+## Shortcut integration (Automator / Shortcuts)
 
 ### macOS Shortcuts
 
-Create a shortcut with:
 1. Action: **Run Shell Script**
 2. Script:
 
-```bash
-cd /absolute/path/to/fen_get
-source .venv/bin/activate
-fen-get from-clipboard
-```
+   ```bash
+   cd /absolute/path/to/fen_get
+   source .venv/bin/activate
+   fen-get from-clipboard
+   ```
 
-Bind the shortcut to a global keyboard shortcut in System Settings.
+Bind a global shortcut in **System Settings → Keyboard → Keyboard Shortcuts**.
 
 ### Automator Quick Action
 
-Create a **Quick Action** with **Run Shell Script** and use the same script as above.
-Assign a keyboard shortcut in Keyboard settings.
+Create a **Quick Action** with **Run Shell Script** using the same script, then assign a shortcut under Keyboard settings.
 
 ## Notes
 
-- OCR failure falls back to default orientation (`white_bottom`) with a warning.
-- Current piece recognition is heuristic and may need tuning per board theme.
-- Output FEN currently defaults to `w - - 0 1` metadata.
+- Piece confidence is an average over **all 64 squares**; empty squares use a high “confidently flat” score so the headline number is not dragged down by low texture alone.
+- Recognition quality depends on lighting, piece set, and theme; tune `--shape-brightness-threshold` and templates if needed.
+- `fixtures/` holds test images; see `fixtures/README.md` for conventions.
