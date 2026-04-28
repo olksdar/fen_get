@@ -26,7 +26,7 @@ def _configure_logging(log_level: str = "INFO") -> None:
 
 def _format_chesser_payload(fen: str, orientation: Orientation) -> str:
     orient = "white" if orientation == Orientation.WHITE_BOTTOM else "black"
-    return "```chesser" + "\n".join(
+    return "```chesser\n" + "\n".join(
         [
             f"fen: {fen}",
             "boardStyle: brown",
