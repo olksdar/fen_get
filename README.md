@@ -44,7 +44,19 @@ pytest
    fen-get from-clipboard
    ```
 
-3. Paste wherever you need the FEN string.
+3. Paste clipboard content into your target app.
+
+By default, clipboard output is a Chesser-style payload:
+
+```text
+fen: <detected fen>
+boardStyle: brown
+orientation: white|black
+viewOnly: false
+drawable: true
+```
+
+Use `--fen-only` for raw FEN-only output.
 
 The command prints **confidence** for board detection, orientation, and piece parsing, and writes debug assets under `out/` by default (see options below).
 
@@ -60,6 +72,7 @@ The command prints **confidence** for board detection, orientation, and piece pa
 | `--shape-color-n` | `16` | Number of interior samples for **color** after the piece **shape** is chosen (queens use a higher minimum internally). |
 | `--shape-brightness-threshold` | `128.0` | **Median** interior grayscale below this ⇒ black piece (lowercase FEN); else white. |
 | `--side` | _(auto)_ | Force bottom side to `white` or `black`; skips automatic orientation OCR when provided. |
+| `--fen-only` | off | Copy only raw FEN to clipboard (legacy output). |
 
 Example with a file and verbose logs:
 

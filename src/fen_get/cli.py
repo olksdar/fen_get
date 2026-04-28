@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 
 from .clipboard import ClipboardError, read_clipboard_image, write_clipboard_text
+from .models import Orientation
 from .pipeline import image_to_fen
 
 app = typer.Typer(help="Read chessboard image from clipboard and copy FEN to clipboard.")
@@ -20,6 +21,19 @@ def _configure_logging(log_level: str = "INFO") -> None:
     logging.basicConfig(
         level=level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+
+def _format_chesser_payload(fen: str, orientation: Orientation) -> str:
+    orient = "white" if orientation == Orientation.WHITE_BOTTOM else "black"
+    return "\n".join(
+        [
+            f"fen: {fen}",
+            "boardStyle: brown",
+            f"orientation: {orient}",
+            "viewOnly: false",
+            "drawable: true",
+        ]
     )
 
 
@@ -61,6 +75,11 @@ def from_clipboard(
         "--side",
         help="Force side at bottom: white or black. If omitted, orientation is automatic.",
     ),
+    fen_only: bool = typer.Option(
+        False,
+        "--fen-only",
+        help="Copy only raw FEN to clipboard (legacy behavior).",
+    ),
 ) -> None:
     """Parse image (clipboard by default) and write FEN back to clipboard."""
     _configure_logging(log_level=log_level)
@@ -89,13 +108,17 @@ def from_clipboard(
         shape_brightness_threshold=shape_brightness_threshold,
         force_side=side,
     )
+    clipboard_text = result.fen if fen_only else _format_chesser_payload(result.fen, result.orientation)
     try:
-        write_clipboard_text(result.fen)
+        write_clipboard_text(clipboard_text)
     except ClipboardError as exc:
         console.print(f"[red]Clipboard write error:[/red] {exc}")
         raise typer.Exit(code=2) from exc
 
-    console.print(f"[green]FEN copied:[/green] {result.fen}")
+    if fen_only:
+        console.print(f"[green]FEN copied:[/green] {result.fen}")
+    else:
+        console.print("[green]Chesser payload copied[/green]")
     console.print(
         "confidence: "
         f"board={result.board_confidence:.2f}, "
