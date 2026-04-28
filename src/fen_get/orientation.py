@@ -97,6 +97,9 @@ def infer_orientation(
         return default_orientation_decision
 
     logger.debug("%s found %d labels", log_tag("orient"), len(labels))
+    if not labels:
+        logger.warning("%s defaulting white_bottom: no labels found", log_tag("orient_ocr_fail"))
+        return default_orientation_decision
 
     orientation = decide_side(labels, x_lines, y_lines)
     if orientation is None:
