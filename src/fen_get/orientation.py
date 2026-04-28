@@ -22,6 +22,7 @@ def _find_labels(image_bgr: np.ndarray, targets, probe_box: tuple[int, int, int,
 
     logger.debug("%s runningin box=(%d,%d,%d,%d)", log_tag("ocr"), x1, y1, x2, y2)
     portion = image_bgr[y1:y2, x1:x2]
+    portion = cv2.bitwise_not(portion)
     data = pytesseract.image_to_data(portion, 
                                     output_type=pytesseract.Output.DICT, 
                                     config="--psm 6 --oem 3")
