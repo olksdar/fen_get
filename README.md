@@ -59,6 +59,7 @@ The command prints **confidence** for board detection, orientation, and piece pa
 | `--data-dir` | `data` | Where `lightmaps/` and optional `samples/` live (`data/` is gitignored). |
 | `--shape-color-n` | `16` | Number of interior samples for **color** after the piece **shape** is chosen (queens use a higher minimum internally). |
 | `--shape-brightness-threshold` | `128.0` | **Median** interior grayscale below this ⇒ black piece (lowercase FEN); else white. |
+| `--side` | _(auto)_ | Force bottom side to `white` or `black`; skips automatic orientation OCR when provided. |
 
 Example with a file and verbose logs:
 

@@ -8,7 +8,7 @@ import cv2
 from .board import detect_and_warp_board, split_squares
 from .fen import encode_board_to_fen
 from .logging_utils import log_tag
-from .models import FenResult
+from .models import FenResult, OrientationDecision
 from .orientation import infer_orientation, orient_squares, Orientation
 from .pieces import classify_squares, save_initial_piece_dataset
 
@@ -67,16 +67,27 @@ def image_to_fen(
     data_dir: str = "data",
     shape_color_n: int = 16,
     shape_brightness_threshold: float = 128.0,
+    force_side: str | None = None,
 ) -> FenResult:
     logger.info("%s image_to_fen", log_tag("pipeline_start"))
     output_path = Path(output_dir)
     _dump_input_image(image_bgr, output_path)
     detection = detect_and_warp_board(image_bgr)
-    orientation_decision = infer_orientation(
-        image_bgr,
-        x_lines=detection.x_lines,
-        y_lines=detection.y_lines,
-    )
+    if force_side is None:
+        orientation_decision = infer_orientation(
+            image_bgr,
+            x_lines=detection.x_lines,
+            y_lines=detection.y_lines,
+        )
+    else:
+        forced_orientation = Orientation.WHITE_BOTTOM if force_side == "white" else Orientation.BLACK_BOTTOM
+        orientation_decision = OrientationDecision(
+            orientation=forced_orientation,
+            confidence=1.0,
+            reason=f"Forced side via CLI: {force_side}",
+            probe_box=None,
+        )
+        logger.info("%s forced orientation side=%s", log_tag("orient_override"), force_side)
     _dump_input_with_grid(
         image_bgr,
         detection.corners,

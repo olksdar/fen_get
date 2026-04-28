@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import typer
@@ -55,6 +56,11 @@ def from_clipboard(
         "--shape-brightness-threshold",
         help="Mean sample brightness below this => black piece; else white (0-255).",
     ),
+    side: Literal["white", "black"] | None = typer.Option(
+        None,
+        "--side",
+        help="Force side at bottom: white or black. If omitted, orientation is automatic.",
+    ),
 ) -> None:
     """Parse image (clipboard by default) and write FEN back to clipboard."""
     _configure_logging(log_level=log_level)
@@ -81,6 +87,7 @@ def from_clipboard(
         data_dir=data_dir,
         shape_color_n=shape_color_n,
         shape_brightness_threshold=shape_brightness_threshold,
+        force_side=side,
     )
     try:
         write_clipboard_text(result.fen)
